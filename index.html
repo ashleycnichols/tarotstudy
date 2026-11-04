@@ -218,13 +218,23 @@ body{background:var(--bg);background-image:radial-gradient(ellipse at 15% 15%,rg
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import{getFirestore,doc,setDoc,deleteDoc,collection,getDocs}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-const db=getFirestore(initializeApp({apiKey:"AIzaSyDU43lAmE8mGLb4BpRVMCF0_IngytjpdSM",authDomain:"tarotstudy.firebaseapp.com",projectId:"tarotstudy",storageBucket:"tarotstudy.firebasestorage.app",messagingSenderId:"897620280064",appId:"1:897620280064:web:7e3945ded122d0093829e5"}));
+import{initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,setDoc,deleteDoc,collection,getDocs,getDocsFromCache,getDocsFromServer}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const fbApp=initializeApp({apiKey:"AIzaSyDU43lAmE8mGLb4BpRVMCF0_IngytjpdSM",authDomain:"tarotstudy.firebaseapp.com",projectId:"tarotstudy",storageBucket:"tarotstudy.firebasestorage.app",messagingSenderId:"897620280064",appId:"1:897620280064:web:7e3945ded122d0093829e5"});
+// Keep a copy of the deck on the device so the app opens from it instantly
+let db;
+try{db=initializeFirestore(fbApp,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});}
+catch(err){console.warn('Local cache unavailable, using network only',err);db=initializeFirestore(fbApp,{});}
+// source: 'cache' = on-device copy only (fast), 'server' = fresh from Firebase
+const loadCol=async(name,source)=>{
+  const ref=collection(db,name);
+  const s=source==='cache'?await getDocsFromCache(ref):source==='server'?await getDocsFromServer(ref):await getDocs(ref);
+  const out={};s.forEach(d=>{out[d.id.replace(/__dot__/g,'.')]=d.data();});return out;
+};
 window._db={
-  loadAllCards:async()=>{const s=await getDocs(collection(db,'cards'));const c={};s.forEach(d=>{c[d.id.replace(/__dot__/g,'.')]=d.data();});return c;},
+  loadAllCards:(source)=>loadCol('cards',source),
   saveCard:async(n,v)=>{await setDoc(doc(db,'cards',n.replace(/\./g,'__dot__')),v);},
   deleteCard:async(n)=>{await deleteDoc(doc(db,'cards',n.replace(/\./g,'__dot__')));},
-  loadAllMeanings:async()=>{const s=await getDocs(collection(db,'meanings'));const m={};s.forEach(d=>{m[d.id.replace(/__dot__/g,'.')]=d.data();});return m;},
+  loadAllMeanings:(source)=>loadCol('meanings',source),
   saveMeaning:async(n,v)=>{await setDoc(doc(db,'meanings',n.replace(/\./g,'__dot__')),v);},
   deleteMeaning:async(n)=>{await deleteDoc(doc(db,'meanings',n.replace(/\./g,'__dot__')));},
   loadAllOptions:async()=>{const s=await getDocs(collection(db,'options'));const m={};s.forEach(d=>{m[d.id.replace(/__dot__/g,'.')]=d.data();});return m;},
@@ -1091,7 +1101,19 @@ function App(){
   var _9=useState(null);var selectedSpread=_9[0],setSelectedSpread=_9[1];
   var toastRef=useRef(null);
   useEffect(function(){
-    Promise.all([loadAllCards(),loadAllMeanings(),loadAllOptions()]).then(function(results){setSavedCards(results[0]);setMeanings(results[1]);setOptions(results[2]);setLoading(false);}).catch(function(err){console.error('Load failed:',err);setLoadErr(true);setLoading(false);});
+    // 1. Open instantly from the copy saved on this device (if there is one)
+    var shown=false;
+    Promise.all([loadAllCards('cache'),loadAllMeanings('cache')]).then(function(r){
+      if(Object.keys(r[0]).length){setSavedCards(r[0]);setMeanings(r[1]);setLoading(false);shown=true;}
+    }).catch(function(){}).then(function(){
+      // 2. Then fetch fresh data from Firebase in the background
+      return Promise.all([loadAllCards('server'),loadAllMeanings('server')]).then(function(r){
+        setSavedCards(r[0]);setMeanings(r[1]);setLoading(false);
+      });
+    }).catch(function(err){
+      console.error('Load failed:',err);
+      if(!shown){setLoadErr(true);setLoading(false);}
+    });
   },[]);
   function showToast(msg){setToast(msg);clearTimeout(toastRef.current);toastRef.current=setTimeout(function(){setToast(null);},3000);}
   if(!apiKey)return e(Onboarding,{onSave:function(k){setApiKey(k);}});
