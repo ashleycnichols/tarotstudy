@@ -152,6 +152,26 @@ body{background:var(--bg);background-image:radial-gradient(ellipse at 15% 15%,rg
 .pat-hint{font-size:.78rem;color:var(--purple-light);font-style:italic;margin-top:3px}
 .pat-explain{display:flex;gap:14px;width:100%;max-width:420px;align-items:flex-start}
 .pat-explain img{width:80px;aspect-ratio:2/3;object-fit:cover;border-radius:5px;border:1px solid rgba(201,168,76,.25);flex-shrink:0}
+/* Practice Reading */
+.mode-card.selected{border-color:var(--gold);background:rgba(107,63,160,.22)}
+.pr-opts{width:100%;max-width:480px;display:flex;flex-direction:column;gap:12px;background:rgba(36,21,53,.5);border:1px solid rgba(107,63,160,.25);border-radius:8px;padding:16px 18px}
+.pr-toggle{display:flex;align-items:center;gap:10px;font-size:.95rem;color:var(--text-main);cursor:pointer}
+.pr-toggle input{width:18px;height:18px;accent-color:#9b6fd4}
+.pr-timer-set{display:flex;flex-direction:column;gap:10px;padding-left:28px}
+.pr-chips{display:flex;gap:6px;flex-wrap:wrap}
+.pr-custom{font-size:.88rem;color:var(--text-dim)}
+.pr-custom input{width:70px;background:rgba(0,0,0,.35);border:1px solid rgba(107,63,160,.4);border-radius:4px;padding:6px 8px;color:var(--text-main);font-family:'EB Garamond',Georgia,serif;font-size:16px;margin:0 4px}
+.pr-timer{position:sticky;top:8px;z-index:30;align-self:center;font-family:'Cinzel','Palatino Linotype',serif;font-size:1.1rem;letter-spacing:.1em;color:var(--gold-light);background:rgba(30,16,48,.95);border:1px solid rgba(201,168,76,.4);border-radius:20px;padding:6px 18px}
+.pr-timer.low{color:#e88a8a;border-color:rgba(201,112,112,.6)}
+.pr-cards{display:flex;gap:12px;justify-content:center;width:100%;max-width:420px}
+.pr-card{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1;max-width:180px}
+.pr-cards.three .pr-card{max-width:none}
+.pr-card img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px;border:1px solid rgba(201,168,76,.25)}
+.pr-card img.rev{transform:rotate(180deg)}
+.pr-card-name{font-family:'Cinzel','Palatino Linotype',serif;font-size:.62rem;letter-spacing:.06em;color:var(--text-dim);text-align:center}
+.pr-item{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px}
+.pr-example{background:rgba(122,31,61,.15);border:1px solid rgba(122,31,61,.3);border-radius:8px;padding:14px 16px}
+.interp-textarea{font-size:16px}
 /* After answering, result and Next sit in a bar pinned above the iPhone home bar */
 .fc-bar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 16px calc(28px + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(20,11,28,.98) 75%,rgba(20,11,28,0));animation:fup .25s ease}
 .fc-bar .fc-actions .btn{flex:1;padding:14px 18px;font-size:.75rem}
@@ -1337,6 +1357,193 @@ function PatternsTab(props){
   );
 }
 
+// ── Practice Reading: apply cards to a person's question ─────────────────
+var PRACTICE_PREFS='practice-prefs';
+var PRACTICE_LEVELS=[
+  {k:1,icon:'✦',t:'One card, one question',d:'Answer a person\'s question with a single card.'},
+  {k:2,icon:'✧',t:'One card, three questions',d:'The same card applied to love, work and a general question.'},
+  {k:3,icon:'☽',t:'Three-card story',d:'Link three cards into one reading with "and", "but" or "so".'}
+];
+var PRACTICE_POSITIONS=[['Past','Present','Future'],['Situation','Obstacle','Advice'],['What helps','What hinders','What to do']];
+var QCATS=['love','work','general'];
+
+function loadPracticePrefs(){
+  var d={level:1,reversed:false,quick:false,secs:30};
+  try{var s=JSON.parse(localStorage.getItem(PRACTICE_PREFS)||'{}');return Object.assign(d,s);}catch(err){return d;}
+}
+function savePracticePrefs(p){try{localStorage.setItem(PRACTICE_PREFS,JSON.stringify(p));}catch(err){}}
+
+function generatePracticeQuestions(apiKey){
+  var prompt='Write practice questions for a tarot student. Each one is a made-up person (first name and age) with their situation and question, in 1-2 sentences of everyday modern life. '+
+    'Vary ages, backgrounds and names (include Irish and international names). Plain text, no markdown.\n'+
+    'Categories:\n- love: relationships, family, friendship\n- work: career, money, study\n- general: decisions, personal growth, what to focus on\n\n'+
+    'Write 10 per category. Return ONLY valid JSON: {"love":["..."],"work":["..."],"general":["..."]}';
+  return callClaude([{role:'user',content:prompt}],apiKey,2500).then(function(t){
+    var o=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1)),out={};
+    QCATS.forEach(function(c){out[c]=(o[c]||[]).map(function(s){return stripMd(String(s));}).filter(function(s){return s.length>20;});});
+    if(QCATS.some(function(c){return out[c].length<3;}))throw new Error('Too few questions');
+    return out;
+  });
+}
+
+function pickOne(a){return a[Math.floor(Math.random()*a.length)];}
+
+function buildPracticeRound(level,reversed,savedCards,pool){
+  var names=shuffle(Object.keys(savedCards));
+  var drawCard=function(n){return{name:n,image:savedCards[n].image,rev:reversed&&Math.random()<0.5};};
+  if(level===2){
+    return{level:2,cards:[drawCard(names[0])],items:QCATS.map(function(c){return{q:pickOne(pool[c]),cat:c};})};
+  }
+  var allQ=pool.love.concat(pool.work,pool.general);
+  if(level===3){
+    var pos=pickOne(PRACTICE_POSITIONS);
+    return{level:3,cards:names.slice(0,3).map(function(n,i){var c=drawCard(n);c.pos=pos[i];return c;}),items:[{q:pickOne(allQ)}]};
+  }
+  return{level:1,cards:[drawCard(names[0])],items:[{q:pickOne(allQ)}]};
+}
+
+function getPracticeFeedback(round,answers,meanings,apiKey){
+  var cardLines=round.cards.map(function(c){
+    var m=meanings[c.name]||{},key=c.rev?m.reversedKey:m.uprightKey,full=c.rev?m.reversed:m.upright;
+    return '- '+(c.pos?c.pos+': ':'')+c.name+' ('+(c.rev?'reversed':'upright')+')'+(key?'. Deck keywords: '+key:'')+(full?'. Deck meaning: '+full:'');
+  }).join('\n');
+  var multiQ=round.items.length>1;
+  var qa=round.items.map(function(it,i){
+    var a=(answers[i]||'').trim();
+    return (multiQ?'Question '+(i+1)+': ':'Question: ')+it.q+'\nStudent\'s reading: '+(a?'"'+a+'"':'(ran out of time and wrote nothing)');
+  }).join('\n\n');
+  var prompt='You are a warm, practical tarot teacher. Your student knows card meanings but freezes when applying them in a real reading. They are practising with the '+DECK_NAME+' deck.\n\n'+
+    'Cards:\n'+cardLines+'\n\n'+qa+'\n\n'+
+    'Judge mainly whether they applied the card'+(round.level===3?'s':'')+' to this person\'s actual situation rather than reciting keywords'+(round.level===3?', and whether they linked the three cards into one story':'')+'. '+
+    'If they wrote nothing, skip praise and give a tip for getting started quickly. Be encouraging, specific and brief. Plain prose, no markdown, never use em dashes.\n\n'+
+    'Return these labelled sections, each on a new line:\n'+
+    'WORKED: 1-2 sentences on what they did well\n'+
+    'STRENGTHEN: 1-2 sentences with one concrete thing to try next time\n'+
+    (multiQ?round.items.map(function(_,i){return 'EXAMPLE_'+(i+1)+': a model reading for question '+(i+1)+' in 2-3 sentences, speaking to the person by name';}).join('\n')
+      :'EXAMPLE: a model reading in '+(round.level===3?'3-5':'2-3')+' sentences, speaking to the person by name');
+  return callClaude([{role:'user',content:prompt}],apiKey,900).then(function(t){
+    var re=/(?:^|\n)\s*\**\s*(WORKED|STRENGTHEN|EXAMPLE(?:_\d)?)\s*\**\s*:/g,hits=[],m,out={};
+    while((m=re.exec(t))!==null)hits.push({l:m[1],s:m.index,e:re.lastIndex});
+    hits.forEach(function(h,i){out[h.l]=stripMd(t.slice(h.e,i+1<hits.length?hits[i+1].s:t.length)).trim();});
+    return out;
+  });
+}
+
+function PracticeTab(props){
+  var _=useState(loadPracticePrefs);var prefs=_[0],setPrefs=_[1];
+  var __=useState(null);var pool=__[0],setPool=__[1];
+  var ___=useState('');var status=___[0],setStatus=___[1];
+  var ____=useState(null);var round=____[0],setRound=____[1];
+  var _5=useState([]);var answers=_5[0],setAnswers=_5[1];
+  var _6=useState(null);var fb=_6[0],setFb=_6[1];
+  var _7=useState(false);var busy=_7[0],setBusy=_7[1];
+  var _8=useState(0);var left=_8[0],setLeft=_8[1];
+  var _9=useState(String(loadPracticePrefs().secs));var secsText=_9[0],setSecsText=_9[1];
+  var answersRef=useRef([]);var submittedRef=useRef(false);
+  useEffect(function(){
+    loadAllOptions().then(function(all){var d=all['practice-questions'];setPool(d&&d.love?d:false);}).catch(function(){setPool(false);});
+  },[]);
+  function upd(k,v){var n=Object.assign({},prefs);n[k]=v;setPrefs(n);savePracticePrefs(n);}
+  function setSecs(v){setSecsText(String(v));var n=parseInt(v,10);if(n>=5&&n<=600)upd('secs',n);}
+  var cardCount=Object.keys(props.savedCards).length;
+
+  function ensurePool(force){
+    if(pool&&!force)return Promise.resolve(pool);
+    setStatus('Writing practice questions… (about 30 seconds, once)');
+    return generatePracticeQuestions(props.apiKey).then(function(p){
+      return saveOptions('practice-questions',p).catch(function(err){console.error(err);}).then(function(){setPool(p);setStatus('');return p;});
+    });
+  }
+  function startRound(){
+    setBusy(true);
+    ensurePool().then(function(p){
+      var r=buildPracticeRound(prefs.level,prefs.reversed,props.savedCards,p);
+      answersRef.current=r.items.map(function(){return '';});submittedRef.current=false;
+      setAnswers(answersRef.current.slice());setFb(null);setRound(r);
+      if(prefs.quick)setLeft(prefs.secs*(r.level===2?3:r.level===3?2:1));
+      window.scrollTo({top:0,behavior:'smooth'});
+    }).catch(function(err){console.error(err);setStatus('Could not write questions. Check your connection and try again.');})
+      .then(function(){setBusy(false);});
+  }
+  function submit(){
+    if(submittedRef.current||!round)return;
+    submittedRef.current=true;setBusy(true);setLeft(0);
+    getPracticeFeedback(round,answersRef.current,props.meanings,props.apiKey)
+      .then(function(f){setFb(f);})
+      .catch(function(err){console.error(err);submittedRef.current=false;setStatus('Feedback failed. Tap Read it again.');})
+      .then(function(){setBusy(false);});
+  }
+  // Quick-fire countdown; submits whatever is written when it hits zero
+  useEffect(function(){
+    if(!round||!prefs.quick||submittedRef.current)return;
+    var t=setInterval(function(){
+      setLeft(function(l){if(l<=1){clearInterval(t);setTimeout(submit,0);return 0;}return l-1;});
+    },1000);
+    return function(){clearInterval(t);};
+  },[round]);
+
+  function setAns(i,v){answersRef.current[i]=v;setAnswers(answersRef.current.slice());}
+
+  if(cardCount<3)return e('div',{className:'sph'},e('h3',null,'Add cards first'),e('p',null,'Practice needs at least three cards in your deck.'));
+
+  if(!round){
+    return e('div',{className:'study-select'},
+      e('h2',null,'Practice Reading'),
+      e('p',{className:'pat-intro',style:{textAlign:'center',maxWidth:420}},'Apply cards to real questions. Start with the art: say what you see, then what it means for this person.'),
+      e('div',{className:'mode-cards'},PRACTICE_LEVELS.map(function(l){
+        return e('div',{key:l.k,className:'mode-card'+(prefs.level===l.k?' selected':''),onClick:function(){upd('level',l.k);}},
+          e('div',{className:'mode-icon'},l.icon),e('h3',null,l.t),e('p',null,l.d));
+      })),
+      e('div',{className:'pr-opts'},
+        e('label',{className:'pr-toggle'},e('input',{type:'checkbox',checked:prefs.reversed,onChange:function(ev){upd('reversed',ev.target.checked);}}),'Include reversed cards'),
+        e('label',{className:'pr-toggle'},e('input',{type:'checkbox',checked:prefs.quick,onChange:function(ev){upd('quick',ev.target.checked);}}),'Quick-fire timer'),
+        prefs.quick&&e('div',{className:'pr-timer-set'},
+          e('div',{className:'pr-chips'},[15,30,45,60,90].map(function(n){
+            return e('button',{key:n,className:'fchip'+(prefs.secs===n?' active':''),onClick:function(){setSecs(n);}},n+'s');
+          })),
+          e('label',{className:'pr-custom'},'Custom ',
+            e('input',{type:'number',min:5,max:600,inputMode:'numeric',value:secsText,onChange:function(ev){setSecs(ev.target.value);}}),
+            ' seconds',prefs.level>1?' per question':''),
+          prefs.level>1&&e('div',{className:'pat-hint'},'Total for this level: '+(prefs.secs*(prefs.level===2?3:2))+' seconds'))
+      ),
+      e('button',{className:'btn btn-p',style:{width:'100%',maxWidth:480,padding:'14px'},onClick:startRound,disabled:busy||pool===null},busy?'Preparing…':'Start'),
+      status&&e('div',{className:'gen-status'},status),
+      pool&&e('button',{className:'btn btn-g',style:{fontSize:'.6rem'},onClick:function(){setBusy(true);ensurePool(true).catch(function(){setStatus('Could not write questions.');}).then(function(){setBusy(false);});},disabled:busy},'Write new practice questions')
+    );
+  }
+
+  var cls=round.cards.length===3?'pr-cards three':'pr-cards';
+  var catLabel={love:'Love',work:'Work',general:'General'};
+  return e('div',{className:'fc-wrap'+(fb?' has-bar':'')},
+    prefs.quick&&!fb&&e('div',{className:'pr-timer'+(left<=5?' low':'')},left>0?left+'s':(busy?'Reading…':'Time')),
+    e('div',{className:cls},round.cards.map(function(c,i){
+      return e('div',{key:i,className:'pr-card'},
+        c.pos&&e('div',{className:'fb-label'},c.pos),
+        e('img',{src:c.image,alt:c.name,className:c.rev?'rev':''}),
+        e('div',{className:'pr-card-name'},c.name+(c.rev?' · reversed':'')));
+    })),
+    round.level===3&&!fb&&e('div',{className:'pat-hint',style:{textAlign:'center'}},'Link them: this card… and/but/so this one… which means…'),
+    round.items.map(function(it,i){
+      var ex=fb&&(fb['EXAMPLE_'+(i+1)]||(round.items.length===1?fb.EXAMPLE:''));
+      return e('div',{key:i,className:'pr-item'},
+        e('div',{className:'pat-q'},
+          it.cat&&e('div',{className:'fb-label'},catLabel[it.cat]),
+          e('div',{className:'pat-quote',style:{fontSize:'1rem'}},it.q)),
+        e('textarea',{className:'interp-textarea',placeholder:'I see… For you, this means…',value:answers[i]||'',disabled:!!fb||busy,onChange:function(ev){setAns(i,ev.target.value);}}),
+        ex&&e('div',{className:'pr-example'},e('div',{className:'fb-label'},'One way to read it'),e('div',{className:'cotd-section-text'},ex)));
+    }),
+    !fb&&e('button',{className:'btn btn-p',style:{width:'100%',maxWidth:420,padding:'14px'},onClick:submit,disabled:busy},busy?'Reading your answer…':'Read it'),
+    status&&!fb&&e('div',{className:'gen-status'},status),
+    fb&&e('div',{className:'feedback-box',style:{width:'100%',maxWidth:420}},
+      fb.WORKED&&e('div',{className:'feedback-section'},e('div',{className:'fb-label'},'What worked'),e('div',{className:'cotd-section-text'},fb.WORKED)),
+      fb.STRENGTHEN&&e('div',{className:'feedback-section'},e('div',{className:'fb-label'},'Try next time'),e('div',{className:'cotd-section-text'},fb.STRENGTHEN))),
+    fb&&e('div',{className:'fc-bar'},
+      e('div',{className:'fc-actions'},
+        e('button',{className:'btn btn-p',onClick:startRound,disabled:busy},'Next round'),
+        e('button',{className:'btn btn-g',onClick:function(){setRound(null);setFb(null);setStatus('');}},'Change setup')))
+  );
+}
+
 function HamburgerNav(props){
   var _=useState(false);var open=_[0],setOpen=_[1];
   var current=props.tabs.find(function(t){return t[0]===props.tab;});
@@ -1395,9 +1602,10 @@ function App(){
     e('div',{className:'header'},e('div',{className:'htitle'},'The Arcane Codex'),e('div',{className:'hsub'},'Tarot Study Companion'),e('button',{className:'hset',onClick:function(){setShowSettings(function(s){return!s;});}},'⚙')),
     showSettings&&e(SettingsPanel,{apiKey:apiKey,savedCards:savedCards,meanings:meanings,options:options,onUpdate:function(k){setApiKey(k);showToast('API key updated');},onClose:function(){setShowSettings(false);},onCardSaved:function(name,data){setSavedCards(function(prev){var n=Object.assign({},prev);n[name]=data;return n;});},showToast:showToast,onAllCleared:function(){setMeanings({});setOptions({});},onMeaningsUpdated:function(name,d){setMeanings(function(prev){var n=Object.assign({},prev);n[name]=d;return n;});},onOptionsUpdated:function(name,d){setOptions(function(prev){var n=Object.assign({},prev);n[name]=d;return n;});}}),
     e('div',{className:'prog-wrap'},e('div',{className:'prog-lbl'},e('span',{className:'pt'},'Deck Completion'),e('span',{className:'pc'},count+' / 78')),e('div',{className:'prog-track'},e('div',{className:'prog-fill',style:{width:(count/78*100)+'%'}}))),
-    e(HamburgerNav,{tab:tab,onTab:function(t){setTab(t);},tabs:[['today','Today'],['library','Library'],['study','Flashcards'],['patterns','Patterns'],['reading','Reading'],['advice','Spread Guide']]}),
+    e(HamburgerNav,{tab:tab,onTab:function(t){setTab(t);},tabs:[['today','Today'],['library','Library'],['study','Flashcards'],['patterns','Patterns'],['practice','Practice'],['reading','Reading'],['advice','Spread Guide']]}),
     tab==='today'&&e(CardOfTheDayTab,{savedCards:savedCards,apiKey:apiKey,meanings:meanings}),
     tab==='library'&&e(LibraryTab,{savedCards:savedCards,showToast:showToast,meanings:meanings,apiKey:apiKey,onMeaningsUpdated:function(name,d){setMeanings(function(prev){var n=Object.assign({},prev);n[name]=d;return n;});},onDelete:function(n){setSavedCards(function(p){var c=Object.assign({},p);delete c[n];return c;});}}),
+    tab==='practice'&&e(PracticeTab,{savedCards:savedCards,meanings:meanings,apiKey:apiKey}),
     tab==='patterns'&&e(PatternsTab,{savedCards:savedCards,meanings:meanings,apiKey:apiKey}),
     tab==='study'&&e(StudyTab,{savedCards:savedCards,apiKey:apiKey,meanings:meanings,options:options}),
     tab==='reading'&&e(SpreadTab,{apiKey:apiKey,spread:selectedSpread,onClearSpread:function(){setSelectedSpread(null);}}),
