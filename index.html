@@ -340,11 +340,13 @@ function compressImage(file,maxDim){
 
 function callClaude(messages,apiKey,maxTokens){
   maxTokens=maxTokens||600;
+  var ctl=window.AbortController?new AbortController():null;
+  var timer=ctl?setTimeout(function(){ctl.abort();},90000):null;
   return fetch('https://api.anthropic.com/v1/messages',{
-    method:'POST',
+    method:'POST',signal:ctl?ctl.signal:undefined,
     headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
     body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:maxTokens,messages:messages})
-  }).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(function(d){return((d.content&&d.content[0]&&d.content[0].text)||'').trim();});
+  }).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(function(d){clearTimeout(timer);return((d.content&&d.content[0]&&d.content[0].text)||'').trim();},function(err){clearTimeout(timer);throw err;});
 }
 
 function identifyCard(b64src,apiKey){
@@ -1186,7 +1188,7 @@ function generateCourtScenarios(suit,apiKey){
   return callClaude([{role:'user',content:prompt}],apiKey,2000).then(function(t){
     var a=t.indexOf('{'),b=t.lastIndexOf('}');
     var obj=JSON.parse(t.slice(a,b+1));
-    var banned=/\b(page|knight|queen|king|wands?|cups?|swords?|pentacles?)\b/i;
+    var banned=/\b([Kk]night|[Qq]ueen|[Kk]ing|[Ww]ands?|[Ss]words?|[Pp]entacles?|Page|Cups)\b/;
     var out={};
     COURTS.forEach(function(r){
       out[r]=(obj[r]||[]).map(function(s){return stripMd(String(s));}).filter(function(s){return s.length>15&&!banned.test(s);});
@@ -1356,28 +1358,38 @@ function PatternsTab(props){
     }).catch(function(err){console.error(err);setScenarios({});});
   },[]);
   var missingSuits=scenarios?SUITS.filter(function(s){return!scenarios[s];}):SUITS;
+  var _5=useState(0);var elapsed=_5[0],setElapsed=_5[1];
+  useEffect(function(){
+    if(!genBusy)return;setElapsed(0);
+    var t=setInterval(function(){setElapsed(function(x){return x+1;});},1000);
+    return function(){clearInterval(t);};
+  },[genBusy]);
   function writeScenarios(force){
     var todo=force?SUITS:missingSuits;
-    setGenBusy(true);
-    var i=0,sc=Object.assign({},scenarios||{});
-    function next(){
-      if(i>=todo.length){setGenBusy(false);setGenStatus('');setScenarios(sc);return;}
-      var s=todo[i];setGenStatus('Writing '+s+' scenarios ('+(i+1)+'/'+todo.length+')…');
-      generateCourtScenarios(s,props.apiKey).then(function(d){sc[s]=d;return saveOptions('scenarios-'+s,d);})
-        .catch(function(err){console.error(err);setGenStatus('Something went wrong with '+s+'. Tap again to retry.');})
-        .then(function(){i++;setScenarios(Object.assign({},sc));next();});
-    }
-    next();
+    setGenBusy(true);setGenStatus('');
+    var sc=Object.assign({},scenarios||{}),failed=[];
+    Promise.all(todo.map(function(s){
+      return generateCourtScenarios(s,props.apiKey).then(function(d){
+        sc[s]=d;setScenarios(Object.assign({},sc));
+        saveOptions('scenarios-'+s,d).catch(function(err){console.error('Save failed for '+s,err);});
+      }).catch(function(err){console.error('Scenarios failed for '+s,err);failed.push(s);});
+    })).then(function(){
+      setGenBusy(false);
+      setGenStatus(failed.length?'Could not write '+failed.join(', ')+'. Tap the button to try '+(failed.length>1?'those':'it')+' again.':'');
+    });
   }
+  var haveSome=scenarios&&SUITS.some(function(s){return scenarios[s];});
   if(view==='grid')return e('div',null,e('button',{className:'btn btn-g',style:{marginTop:12},onClick:function(){setView('menu');}},'← Back'),e(PatternGrid,{savedCards:props.savedCards,meanings:props.meanings}));
-  if(view==='number'||view==='suit'||(view==='court'&&scenarios&&!missingSuits.length))
+  if(view==='number'||view==='suit'||(view==='court'&&haveSome&&!genBusy&&!genStatus))
     return e(PatternQuiz,{kind:view,meanings:props.meanings,savedCards:props.savedCards,scenarios:scenarios||{},onBack:function(){setView('menu');}});
   if(view==='court')return e('div',{className:'sph'},
     e('div',{className:'sph-icon'},'♛'),
     e('h3',null,'Practice scenarios needed'),
-    e('p',null,'Claude will write everyday scenarios for each court card, once, and save them. Takes about a minute.'),
-    scenarios===null?e('p',{style:{marginTop:14}},'Checking…'):e('button',{className:'btn btn-p',style:{marginTop:16},onClick:function(){writeScenarios(false);},disabled:genBusy},genBusy?'Writing…':'Write scenarios'),
-    genStatus&&e('div',{className:'gen-status',style:{marginTop:12}},genStatus),
+    e('p',null,'Claude will write everyday scenarios for each court card, once, and save them.'),
+    scenarios===null?e('p',{style:{marginTop:14}},'Checking…'):e('button',{className:'btn btn-p',style:{marginTop:16},onClick:function(){writeScenarios(false);},disabled:genBusy},genBusy?'Writing… '+elapsed+'s':(haveSome?'Write the missing suits':'Write scenarios')),
+    genBusy&&e('div',{className:'gen-status',style:{marginTop:12}},'Writing all four suits at once. Usually 20 to 40 seconds. Keep the app open.'),
+    genStatus&&e('div',{className:'gen-status',style:{marginTop:12,color:'#e8a0a0'}},genStatus),
+    !genBusy&&haveSome&&e('div',null,e('button',{className:'btn btn-g',style:{marginTop:12},onClick:function(){setGenStatus('');}},'Practise with the suits I have')),
     e('div',null,e('button',{className:'btn btn-g',style:{marginTop:16},onClick:function(){setView('menu');}},'← Back')));
   var modes=[
     {k:'grid',icon:'▦',t:'The Grid',d:'All 56 minor cards by number and suit. Tap to see how each one is built.'},
@@ -1391,7 +1403,7 @@ function PatternsTab(props){
     e('div',{className:'mode-cards'},modes.map(function(m){
       return e('div',{key:m.k,className:'mode-card',onClick:function(){setView(m.k);}},e('div',{className:'mode-icon'},m.icon),e('h3',null,m.t),e('p',null,m.d));
     })),
-    scenarios&&!missingSuits.length&&e('button',{className:'btn btn-g',style:{fontSize:'.6rem'},onClick:function(){if(window.confirm('Rewrite all court scenarios?'))writeScenarios(true);},disabled:genBusy},genBusy?genStatus:'Rewrite court scenarios')
+    haveSome&&e('button',{className:'btn btn-g',style:{fontSize:'.6rem'},onClick:function(){if(missingSuits.length){setView('court');writeScenarios(false);}else if(window.confirm('Rewrite all court scenarios?')){setView('court');writeScenarios(true);}},disabled:genBusy},genBusy?'Writing… '+elapsed+'s':missingSuits.length?'Write missing court scenarios ('+missingSuits.join(', ')+')':'Rewrite court scenarios')
   );
 }
 
