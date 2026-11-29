@@ -1269,31 +1269,30 @@ function PatternGrid(props){
   );
 }
 
-function buildPatternQuestion(kind,meanings,savedCards,scenarios){
-  var withKey=function(r,s){return !!patKey(meanings,r+' of '+s);};
+// All the possible questions for a quiz type; the quiz deals these out in shuffled order
+function patternTargets(kind,meanings,scenarios){
+  var out=[];
+  if(kind==='court'){
+    SUITS.forEach(function(s){if(!scenarios[s])return;COURTS.forEach(function(r){(scenarios[s][r]||[]).forEach(function(sc){out.push({r:r,s:s,quote:sc});});});});
+  } else {
+    SUITS.forEach(function(s){RANKS.forEach(function(r){var k=patKey(meanings,r+' of '+s);if(k)out.push({r:r,s:s,quote:k});});});
+  }
+  return out;
+}
+
+function buildPatternQuestion(kind,t){
+  if(!t)return null;
   if(kind==='number'){
-    var pool=[];SUITS.forEach(function(s){RANKS.forEach(function(r){if(withKey(r,s))pool.push({r:r,s:s});});});
-    var t=pool[Math.floor(Math.random()*pool.length)];
-    var others=shuffle(RANKS.filter(function(r){return r!==t.r&&withKey(r,t.s);})).slice(0,3);
-    if(others.length<3)return null;
-    return{suit:t.s,rank:t.r,prompt:'In '+t.s+', which card means:',quote:patKey(meanings,t.r+' of '+t.s),
+    var others=shuffle(RANKS.filter(function(r){return r!==t.r;})).slice(0,3);
+    return{suit:t.s,rank:t.r,prompt:'In '+t.s+', which card means:',quote:t.quote,
       options:shuffle([t.r].concat(others)).map(function(r){return{label:r,hint:RANK_THEMES[r].short,isCorrect:r===t.r};})};
   }
   if(kind==='suit'){
-    var pool2=[];RANKS.forEach(function(r){var ss=SUITS.filter(function(s){return withKey(r,s);});if(ss.length===4)ss.forEach(function(s){pool2.push({r:r,s:s});});});
-    if(!pool2.length)return null;
-    var t2=pool2[Math.floor(Math.random()*pool2.length)];
-    return{suit:t2.s,rank:t2.r,prompt:'Which '+t2.r+' means:',quote:patKey(meanings,t2.r+' of '+t2.s),
-      options:SUITS.map(function(s){return{label:s,hint:SUIT_THEMES[s].element+' · '+SUIT_THEMES[s].short,isCorrect:s===t2.s};})};
+    return{suit:t.s,rank:t.r,prompt:'Which '+t.r+' means:',quote:t.quote,
+      options:SUITS.map(function(s){return{label:s,hint:SUIT_THEMES[s].element+' · '+SUIT_THEMES[s].short,isCorrect:s===t.s};})};
   }
-  // court scenarios
-  var suits=SUITS.filter(function(s){return scenarios[s];});
-  if(!suits.length)return null;
-  var s3=suits[Math.floor(Math.random()*suits.length)];
-  var r3=COURTS[Math.floor(Math.random()*COURTS.length)];
-  var list=scenarios[s3][r3];
-  return{suit:s3,rank:r3,prompt:'In '+s3+', who is this?',quote:list[Math.floor(Math.random()*list.length)],
-    options:COURTS.map(function(r){return{label:r,hint:RANK_THEMES[r].short,isCorrect:r===r3};})};
+  return{suit:t.s,rank:t.r,prompt:'In '+t.s+', who is this?',quote:t.quote,
+    options:COURTS.map(function(r){return{label:r,hint:RANK_THEMES[r].short,isCorrect:r===t.r};})};
 }
 
 function PatternQuiz(props){
@@ -1301,13 +1300,26 @@ function PatternQuiz(props){
   var __=useState(null);var answered=__[0],setAnswered=__[1];
   var ___=useState({correct:0,total:0});var score=___[0],setScore=___[1];
   var ____=useState(false);var hints=____[0],setHints=____[1];
-  function newQ(){setAnswered(null);setQ(buildPatternQuestion(props.kind,props.meanings,props.savedCards,props.scenarios));window.scrollTo({top:0,behavior:'smooth'});}
-  useEffect(newQ,[props.kind]);
+  var targets=useMemo(function(){return patternTargets(props.kind,props.meanings,props.scenarios);},[props.kind,props.meanings,props.scenarios]);
+  var queueRef=useRef([]);var lastRef=useRef(null);
+  function newQ(){
+    if(!queueRef.current.length){
+      var fresh=shuffle(targets);
+      // don't start a new pass with the card that ended the last one
+      if(fresh.length>1&&lastRef.current&&fresh[0].r===lastRef.current.r&&fresh[0].s===lastRef.current.s)fresh.push(fresh.shift());
+      queueRef.current=fresh;
+    }
+    var t=queueRef.current.shift();lastRef.current=t;
+    setAnswered(null);setQ(buildPatternQuestion(props.kind,t));
+  }
+  useEffect(function(){queueRef.current=[];newQ();},[props.kind,targets.length]);
   function answer(o){if(answered)return;setAnswered(o);setScore(function(s){return{correct:s.correct+(o.isCorrect?1:0),total:s.total+1};});}
-  if(!q)return e('div',{className:'sph'},e('h3',null,'Not enough cards yet'),e('p',null,'This quiz needs updated meanings for more of your minor cards. Open Settings (⚙) and tap "Update cards from photos".'),e('button',{className:'btn btn-g',style:{marginTop:16},onClick:props.onBack},'← Back'));
+  if(!q)return e('div',{className:'sph'},e('h3',null,'Not enough cards yet'),e('p',null,'This quiz needs updated meanings for your minor cards. Open Settings (⚙) and tap "Update cards from photos".'),e('button',{className:'btn btn-g',style:{marginTop:16},onClick:props.onBack},'← Back'));
   var name=q.rank+' of '+q.suit,card=props.savedCards[name];
+  var cardCount=props.kind==='court'?null:targets.length;
   return e('div',{className:'fc-wrap'+(answered?' has-bar':'')},
     e('div',{className:'fc-score'},'Score: ',e('span',null,score.correct),' / ',e('span',null,score.total)),
+    cardCount!==null&&cardCount<56&&e('div',{className:'pat-hint',style:{textAlign:'center',maxWidth:380}},'Using '+cardCount+' of 56 minor cards. The rest need updating in Settings (⚙) before they can appear here.'),
     e('div',{className:'pat-q'},
       e('div',{className:'fb-label'},q.prompt),
       e('div',{className:'pat-quote'},props.kind==='court'?q.quote:'"'+q.quote+'"')),
@@ -1328,7 +1340,7 @@ function PatternQuiz(props){
     answered&&e('div',{className:'fc-bar'},
       e('div',{className:'fc-result '+(answered.isCorrect?'good':'bad')},answered.isCorrect?'Well read.':'Not quite. See how it combines above.'),
       e('div',{className:'fc-actions'},
-        e('button',{className:'btn btn-p',onClick:newQ},'Next'),
+        e('button',{className:'btn btn-p',onClick:function(){newQ();window.scrollTo({top:0,behavior:'smooth'});}},'Next'),
         e('button',{className:'btn btn-g',onClick:props.onBack},'Change Mode')))
   );
 }
