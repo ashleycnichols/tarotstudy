@@ -172,6 +172,22 @@ body{background:var(--bg);background-image:radial-gradient(ellipse at 15% 15%,rg
 .pr-item{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px}
 .pr-example{background:rgba(122,31,61,.15);border:1px solid rgba(122,31,61,.3);border-radius:8px;padding:14px 16px}
 .interp-textarea{font-size:16px}
+/* Flashcard session: full screen, no scrolling */
+.fc-screen{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;gap:10px;height:100vh;height:100dvh;padding:calc(10px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom));background:var(--bg);background-image:radial-gradient(ellipse at 15% 15%,rgba(107,63,160,.18) 0%,transparent 50%),radial-gradient(ellipse at 85% 85%,rgba(122,31,61,.15) 0%,transparent 50%);overscroll-behavior:none;touch-action:manipulation}
+.fc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px}
+.fc-top .fc-meta,.fc-top .fc-score{text-align:left;font-size:.62rem}
+.fc-x{background:none;border:1px solid rgba(107,63,160,.35);border-radius:50%;width:32px;height:32px;color:var(--text-dim);cursor:pointer;flex-shrink:0}
+.fc-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.fc-screen .fc-card-wrap{height:100%;width:auto;max-width:100%;aspect-ratio:2/3}
+.fc-screen .fc-card{height:100%;aspect-ratio:auto}
+.fc-screen .fc-back{padding:14px;gap:8px;justify-content:flex-start}
+.fc-screen .fc-back-meaning{font-size:.82rem}
+.fc-screen .fc-choices{max-width:520px;margin:0 auto;gap:6px}
+.fc-screen .fc-choice{padding:9px 14px;font-size:.88rem;line-height:1.3}
+.fc-foot{min-height:52px;display:flex;align-items:center;justify-content:center;gap:12px;max-width:520px;width:100%;margin:0 auto}
+.fc-foot .fc-result{padding:0;flex:1;text-align:left;font-size:.66rem}
+.fc-next{padding:13px 22px;font-size:.72rem}
+.fc-tip{font-size:.78rem;color:var(--text-dim);font-style:italic;opacity:.7}
 /* After answering, result and Next sit in a bar pinned above the iPhone home bar */
 .fc-bar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 16px calc(28px + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(20,11,28,.98) 75%,rgba(20,11,28,0));animation:fup .25s ease}
 .fc-bar .fc-actions .btn{flex:1;padding:14px 18px;font-size:.75rem}
@@ -1025,6 +1041,13 @@ function StudyTab(props){
   // Only quiz cards whose meanings include the keyword lines, so every answer looks alike
   var uploaded=useMemo(function(){return allUploaded.filter(function(c){var m=props.meanings[c.name];return m&&m.uprightKey&&m.reversedKey;});},[allUploaded,props.meanings]);
   var skipped=allUploaded.length-uploaded.length;
+  // Stop the page behind the session from scrolling
+  useEffect(function(){
+    if(mode!=='fc')return;
+    var html=document.documentElement,b=document.body,y=window.scrollY;
+    html.style.overflow='hidden';b.style.overflow='hidden';
+    return function(){html.style.overflow='';b.style.overflow='';window.scrollTo(0,y);};
+  },[mode]);
   function buildQ(orient){return shuffle(uploaded).map(function(c){return Object.assign({},c,{isReversed:orient==='reversed'?true:orient==='mixed'?Math.random()<0.5:false});});}
   function start(orient){var q=buildQ(orient);setOrientation(orient);setQueue(q);setIdx(0);setFlipped(false);setMeaning('');setFull('');setChoices([]);setAnswered(null);setScore({correct:0,total:0});setResultMsg('');setMode('fc');loadQ(q[0]);}
   function loadQ(card){
@@ -1045,21 +1068,24 @@ function StudyTab(props){
     skipped>0&&e('div',{className:'fc-score',style:{opacity:.7}},skipped+' more will join once updated in Settings')
   );
   var cur=queue[idx];if(!cur)return null;
-  return e('div',{className:'fc-wrap'+(answered?' has-bar':'')},
-    e('div',{className:'fc-meta'},'Card '+(idx%queue.length+1)+' of '+queue.length),
-    e('div',{className:'fc-score'},'Score: ',e('span',null,score.correct),' / ',e('span',null,score.total)),
-    e(FlashCard,{card:cur,isReversed:cur.isReversed,flipped:flipped,onFlip:flip,meaning:meaning,full:full,loadingMeaning:loadingMeaning}),
-    loadingChoices?e('div',{className:'fc-loading'},e('div',{className:'spinner'}),e('span',null,'Drawing choices…')):
-    choices.length>0&&e('div',{className:'fc-choices'},choices.map(function(c,i){
+  // Full-screen session sized to the phone, so nothing needs scrolling
+  return e('div',{className:'fc-screen'},
+    e('div',{className:'fc-top'},
+      e('div',{className:'fc-meta'},'Card '+(idx%queue.length+1)+' of '+queue.length),
+      e('div',{className:'fc-score'},'Score: ',e('span',null,score.correct),' / ',e('span',null,score.total)),
+      e('button',{className:'fc-x',onClick:function(){setMode(null);setOrientation(null);},'aria-label':'End session'},'✕')),
+    e('div',{className:'fc-stage'},
+      e(FlashCard,{card:cur,isReversed:cur.isReversed,flipped:flipped,onFlip:flip,meaning:meaning,full:full,loadingMeaning:loadingMeaning})),
+    loadingChoices?e('div',{className:'fc-loading',style:{justifyContent:'center',padding:'12px 0'}},e('div',{className:'spinner'}),e('span',null,'Drawing choices…')):
+    e('div',{className:'fc-choices'},choices.map(function(c,i){
       var cls='fc-choice';if(answered){if(c.isCorrect)cls+=' correct';else if(c===answered)cls+=' wrong';}
       return e('button',{key:i,className:cls,onClick:function(){if(!answered)answer(c);}},c.text);
     })),
-    answered&&e('div',{className:'fc-bar'},
-      resultMsg&&e('div',{className:'fc-result '+(answered.isCorrect?'good':'bad')},resultMsg),
-      e('div',{className:'fc-actions'},
-        e('button',{className:'btn btn-p',onClick:function(){next();window.scrollTo({top:0,behavior:'smooth'});}},'Next Card'),
-        e('button',{className:'btn btn-g',onClick:function(){setMode(null);setOrientation(null);}},'Change Mode'))
-    )
+    e('div',{className:'fc-foot'},
+      answered?e(R.Fragment,null,
+        e('div',{className:'fc-result '+(answered.isCorrect?'good':'bad')},resultMsg),
+        e('button',{className:'btn btn-p fc-next',onClick:next},'Next Card'))
+      :e('div',{className:'fc-tip'},'Choose a meaning, or tap the card to flip it'))
   );
 }
 
