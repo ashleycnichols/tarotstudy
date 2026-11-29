@@ -127,6 +127,31 @@ body{background:var(--bg);background-image:radial-gradient(ellipse at 15% 15%,rg
 .fc-result.good{color:#7abf7a}
 .fc-result.bad{color:#c97070}
 .fc-actions{display:flex;gap:10px;width:100%;max-width:420px;justify-content:center}
+/* Patterns */
+.pat-intro{font-size:.88rem;color:var(--text-dim);font-style:italic;line-height:1.6;margin:8px 0 16px}
+.pat-grid{display:grid;grid-template-columns:52px repeat(4,minmax(0,1fr));gap:6px;align-items:center}
+.pat-head,.pat-label{background:none;border:1px solid rgba(107,63,160,.25);border-radius:4px;color:var(--gold-light);font-family:'Cinzel','Palatino Linotype',serif;font-size:.58rem;letter-spacing:.06em;text-transform:uppercase;padding:6px 2px;cursor:pointer;line-height:1.3}
+.pat-head span{display:block;color:var(--purple-light);font-size:.5rem;margin-top:2px}
+.pat-label{height:100%;min-height:40px;color:var(--text-dim)}
+.pat-cell{aspect-ratio:2/3;border:1px solid rgba(107,63,160,.2);border-radius:4px;overflow:hidden;background:rgba(107,63,160,.05);padding:0;cursor:pointer;color:var(--text-dim)}
+.pat-cell img{width:100%;height:100%;object-fit:cover;display:block}
+.pat-sheet-back{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:120;display:flex;align-items:flex-end}
+.pat-sheet{position:relative;width:100%;max-width:640px;margin:0 auto;max-height:82vh;overflow-y:auto;background:#1e1030;border:1px solid rgba(107,63,160,.45);border-radius:14px 14px 0 0;padding:22px 20px calc(28px + env(safe-area-inset-bottom));animation:fup .25s ease}
+.pat-close{position:absolute;top:12px;right:14px;background:none;border:none;color:var(--text-dim);font-size:1rem;cursor:pointer;padding:6px}
+.pat-sheet-title{font-family:'Cinzel Decorative','Palatino Linotype',serif;font-size:1.1rem;color:var(--gold-light);margin-bottom:8px;padding-right:28px}
+.pat-sheet-thumb{width:70px;aspect-ratio:2/3;object-fit:cover;border-radius:4px;border:1px solid rgba(201,168,76,.25);flex-shrink:0}
+.pat-formula{display:flex;gap:10px;align-items:center;background:rgba(36,21,53,.6);border:1px solid rgba(107,63,160,.25);border-radius:8px;padding:12px 14px;font-size:.9rem;color:var(--text-main)}
+.pat-formula>div:not(.pat-plus){flex:1}
+.pat-plus{color:var(--gold);font-size:1.2rem}
+.pat-row{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(107,63,160,.15);cursor:pointer}
+.pat-row img{width:32px;aspect-ratio:2/3;object-fit:cover;border-radius:3px;flex-shrink:0}
+.pat-row-name{font-family:'Cinzel','Palatino Linotype',serif;font-size:.78rem;color:var(--text-main)}
+.pat-row-key{font-size:.85rem;color:var(--text-dim);line-height:1.5}
+.pat-q{width:100%;max-width:420px;background:rgba(36,21,53,.6);border:1px solid rgba(107,63,160,.3);border-radius:8px;padding:18px}
+.pat-quote{font-size:1.1rem;color:var(--text-main);line-height:1.6;margin-top:6px}
+.pat-hint{font-size:.78rem;color:var(--purple-light);font-style:italic;margin-top:3px}
+.pat-explain{display:flex;gap:14px;width:100%;max-width:420px;align-items:flex-start}
+.pat-explain img{width:80px;aspect-ratio:2/3;object-fit:cover;border-radius:5px;border:1px solid rgba(201,168,76,.25);flex-shrink:0}
 /* After answering, result and Next sit in a bar pinned above the iPhone home bar */
 .fc-bar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 16px calc(28px + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(20,11,28,.98) 75%,rgba(20,11,28,0));animation:fup .25s ease}
 .fc-bar .fc-actions .btn{flex:1;padding:14px 18px;font-size:.75rem}
@@ -1075,6 +1100,243 @@ function SpreadTab(props){
   );
 }
 
+// ── Patterns: minor arcana = number (or court rank) + suit ──────────────
+var RANK_THEMES={
+  Ace:{short:'seed, potential, new start',long:'The pure essence of the suit arriving as a gift or an opening. Nothing has happened yet, but everything is possible.'},
+  Two:{short:'balance, choice, partnership',long:'The energy meets a second force. A decision, a pairing, or holding two things in balance.'},
+  Three:{short:'growth, collaboration, first results',long:'The first fruits. Things begin to take shape, often with other people involved.'},
+  Four:{short:'stability, structure, pause',long:'A solid foundation. Safe and settled, but it can tip into rigidity or standing still.'},
+  Five:{short:'disruption, conflict, loss',long:'The stable Four is shaken. Struggle, loss or friction that forces change.'},
+  Six:{short:'recovery, harmony, exchange',long:'Balance returns after the Five. Giving and receiving, healing, moving on.'},
+  Seven:{short:'testing, assessing, holding ground',long:'A pause to evaluate. Your position, strategy or patience is being challenged.'},
+  Eight:{short:'movement, effort, building skill',long:'Things speed up or demand dedicated work. Mastery through practice, or feeling caught in motion.'},
+  Nine:{short:'nearly there, fulfilment, pressure',long:'Almost at the end. The suit at its fullest, whether that feels like reward or weight.'},
+  Ten:{short:'completion, end of cycle, excess',long:'The cycle is finished. Full achievement, or simply too much of it, and ready to begin again.'},
+  Page:{short:'student, curiosity, news',long:'The beginner. Eager to learn the suit, playful and open, sometimes naive. Can also mean a message arriving.'},
+  Knight:{short:'action, pursuit, extremes',long:'The suit in motion. Charging after a goal, committed and energetic, but prone to overdoing it.'},
+  Queen:{short:'inner mastery, nurturing, embodiment',long:'Has mastered the suit inwardly. Lives it, holds space for it, and nurtures it in others.'},
+  King:{short:'outer mastery, leadership, authority',long:'Has mastered the suit and uses it in the world. Makes decisions, takes responsibility, leads.'}
+};
+var SUIT_THEMES={
+  Wands:{element:'Fire',short:'drive, passion, creativity',long:'Energy, ambition, inspiration and action. What lights you up and where you are headed.'},
+  Cups:{element:'Water',short:'feelings, relationships, intuition',long:'Love, connection, emotion and the inner life.'},
+  Swords:{element:'Air',short:'thought, truth, conflict',long:'The mind, communication and decisions, and the struggles that come with them.'},
+  Pentacles:{element:'Earth',short:'money, body, work, home',long:'The material world: finances, health, career and the things you can hold.'}
+};
+var COURTS=['Page','Knight','Queen','King'];
+
+function patKey(meanings,name){var m=meanings[name];return m&&m.uprightKey?m.uprightKey:'';}
+
+// Writes everyday scenarios for each court rank in one suit, used by the "Who is this?" quiz
+function generateCourtScenarios(suit,apiKey){
+  var st=SUIT_THEMES[suit];
+  var prompt='You are a tarot teacher helping a student tell the four court cards of one suit apart.\n\n'+
+    'Suit: '+suit+' (element '+st.element+'): '+st.long+'\n'+
+    'Ranks:\n'+COURTS.map(function(r){return '- '+r+': '+RANK_THEMES[r].long;}).join('\n')+'\n\n'+
+    'Write 4 short scenarios for EACH rank, each describing one person in everyday modern life in 1-2 sentences. '+
+    'The scenarios must all clearly sit in this suit\'s area of life, so the only thing that separates them is maturity and how the person uses that energy. '+
+    'Do NOT use the words page, knight, queen, king, or any suit name or element name. Vary age, gender and setting. Plain text, no markdown.\n\n'+
+    'Return ONLY valid JSON in this shape: {"Page":["...","...","...","..."],"Knight":[...],"Queen":[...],"King":[...]}';
+  return callClaude([{role:'user',content:prompt}],apiKey,2000).then(function(t){
+    var a=t.indexOf('{'),b=t.lastIndexOf('}');
+    var obj=JSON.parse(t.slice(a,b+1));
+    var banned=/\b(page|knight|queen|king|wands?|cups?|swords?|pentacles?)\b/i;
+    var out={};
+    COURTS.forEach(function(r){
+      out[r]=(obj[r]||[]).map(function(s){return stripMd(String(s));}).filter(function(s){return s.length>15&&!banned.test(s);});
+    });
+    if(COURTS.some(function(r){return out[r].length<2;}))throw new Error('Too few scenarios for '+suit);
+    return out;
+  });
+}
+
+function PatternSheet(props){
+  // props.sel: {type:'rank'|'suit'|'card', rank, suit}
+  var sel=props.sel,m=props.meanings,c=props.savedCards;
+  var body;
+  if(sel.type==='rank'){
+    var rt=RANK_THEMES[sel.rank];
+    body=e(R.Fragment,null,
+      e('div',{className:'pat-sheet-title'},sel.rank+'s'),
+      e('div',{className:'cotd-key'},rt.short),
+      e('div',{className:'cotd-section-text',style:{marginBottom:14}},rt.long),
+      e('div',{className:'fb-label'},'Across the suits'),
+      SUITS.map(function(s){var n=sel.rank+' of '+s;return e('div',{key:s,className:'pat-row',onClick:function(){props.onSel({type:'card',rank:sel.rank,suit:s});}},
+        c[n]&&e('img',{src:c[n].image,alt:''}),
+        e('div',null,e('div',{className:'pat-row-name'},s),e('div',{className:'pat-row-key'},patKey(m,n)||'not updated yet')));})
+    );
+  } else if(sel.type==='suit'){
+    var st=SUIT_THEMES[sel.suit];
+    body=e(R.Fragment,null,
+      e('div',{className:'pat-sheet-title'},sel.suit),
+      e('div',{className:'cotd-key'},st.element+' · '+st.short),
+      e('div',{className:'cotd-section-text'},st.long)
+    );
+  } else {
+    var name=sel.rank+' of '+sel.suit,rt2=RANK_THEMES[sel.rank],st2=SUIT_THEMES[sel.suit],md=m[name];
+    var i=RANKS.indexOf(sel.rank),prev=RANKS[i-1],next=RANKS[i+1];
+    body=e(R.Fragment,null,
+      e('div',{style:{display:'flex',gap:14,alignItems:'flex-start',marginBottom:14}},
+        c[name]&&e('img',{src:c[name].image,alt:'',className:'pat-sheet-thumb'}),
+        e('div',null,
+          e('div',{className:'pat-sheet-title'},name),
+          md&&md.uprightKey&&e('div',{className:'cotd-key'},md.uprightKey))),
+      e('div',{className:'pat-formula'},
+        e('div',null,e('span',{className:'fb-label'},sel.rank),e('div',null,rt2.short)),
+        e('div',{className:'pat-plus'},'+'),
+        e('div',null,e('span',{className:'fb-label'},sel.suit),e('div',null,st2.short))),
+      md&&md.reversedKey&&e('div',{style:{margin:'12px 0'}},e('div',{className:'fb-label'},'Reversed'),e('div',{className:'pat-row-key'},md.reversedKey)),
+      e('div',{className:'fb-label',style:{marginTop:12}},'Neighbours in '+sel.suit),
+      [prev,next].filter(Boolean).map(function(r){var n=r+' of '+sel.suit;return e('div',{key:r,className:'pat-row',onClick:function(){props.onSel({type:'card',rank:r,suit:sel.suit});}},
+        c[n]&&e('img',{src:c[n].image,alt:''}),
+        e('div',null,e('div',{className:'pat-row-name'},r),e('div',{className:'pat-row-key'},patKey(m,n)||'not updated yet')));}),
+      e('div',{className:'fb-label',style:{marginTop:12}},'Other '+sel.rank+'s'),
+      SUITS.filter(function(s){return s!==sel.suit;}).map(function(s){var n=sel.rank+' of '+s;return e('div',{key:s,className:'pat-row',onClick:function(){props.onSel({type:'card',rank:sel.rank,suit:s});}},
+        c[n]&&e('img',{src:c[n].image,alt:''}),
+        e('div',null,e('div',{className:'pat-row-name'},s),e('div',{className:'pat-row-key'},patKey(m,n)||'not updated yet')));})
+    );
+  }
+  return e('div',{className:'pat-sheet-back',onClick:function(ev){if(ev.target===ev.currentTarget)props.onClose();}},
+    e('div',{className:'pat-sheet'},
+      e('button',{className:'pat-close',onClick:props.onClose,'aria-label':'Close'},'✕'),
+      body));
+}
+
+function PatternGrid(props){
+  var _=useState(null);var sel=_[0],setSel=_[1];
+  return e('div',{style:{paddingTop:8}},
+    e('p',{className:'pat-intro'},'Every minor card is its number plus its suit. Tap a number or suit to see its theme, or a card to see how they combine.'),
+    e('div',{className:'pat-grid'},
+      e('div',null),
+      SUITS.map(function(s){return e('button',{key:s,className:'pat-head',onClick:function(){setSel({type:'suit',suit:s});}},s,e('span',null,SUIT_THEMES[s].element));}),
+      RANKS.reduce(function(arr,r){
+        arr.push(e('button',{key:'l'+r,className:'pat-label',onClick:function(){setSel({type:'rank',rank:r});}},r));
+        SUITS.forEach(function(s){
+          var n=r+' of '+s,card=props.savedCards[n];
+          arr.push(e('button',{key:n,className:'pat-cell',onClick:function(){setSel({type:'card',rank:r,suit:s});}},
+            card?e('img',{src:card.image,alt:n}):e('span',null,'◌')));
+        });
+        return arr;
+      },[])
+    ),
+    sel&&e(PatternSheet,{sel:sel,onSel:setSel,onClose:function(){setSel(null);},meanings:props.meanings,savedCards:props.savedCards})
+  );
+}
+
+function buildPatternQuestion(kind,meanings,savedCards,scenarios){
+  var withKey=function(r,s){return !!patKey(meanings,r+' of '+s);};
+  if(kind==='number'){
+    var pool=[];SUITS.forEach(function(s){RANKS.forEach(function(r){if(withKey(r,s))pool.push({r:r,s:s});});});
+    var t=pool[Math.floor(Math.random()*pool.length)];
+    var others=shuffle(RANKS.filter(function(r){return r!==t.r&&withKey(r,t.s);})).slice(0,3);
+    if(others.length<3)return null;
+    return{suit:t.s,rank:t.r,prompt:'In '+t.s+', which card means:',quote:patKey(meanings,t.r+' of '+t.s),
+      options:shuffle([t.r].concat(others)).map(function(r){return{label:r,hint:RANK_THEMES[r].short,isCorrect:r===t.r};})};
+  }
+  if(kind==='suit'){
+    var pool2=[];RANKS.forEach(function(r){var ss=SUITS.filter(function(s){return withKey(r,s);});if(ss.length===4)ss.forEach(function(s){pool2.push({r:r,s:s});});});
+    if(!pool2.length)return null;
+    var t2=pool2[Math.floor(Math.random()*pool2.length)];
+    return{suit:t2.s,rank:t2.r,prompt:'Which '+t2.r+' means:',quote:patKey(meanings,t2.r+' of '+t2.s),
+      options:SUITS.map(function(s){return{label:s,hint:SUIT_THEMES[s].element+' · '+SUIT_THEMES[s].short,isCorrect:s===t2.s};})};
+  }
+  // court scenarios
+  var suits=SUITS.filter(function(s){return scenarios[s];});
+  if(!suits.length)return null;
+  var s3=suits[Math.floor(Math.random()*suits.length)];
+  var r3=COURTS[Math.floor(Math.random()*COURTS.length)];
+  var list=scenarios[s3][r3];
+  return{suit:s3,rank:r3,prompt:'In '+s3+', who is this?',quote:list[Math.floor(Math.random()*list.length)],
+    options:COURTS.map(function(r){return{label:r,hint:RANK_THEMES[r].short,isCorrect:r===r3};})};
+}
+
+function PatternQuiz(props){
+  var _=useState(null);var q=_[0],setQ=_[1];
+  var __=useState(null);var answered=__[0],setAnswered=__[1];
+  var ___=useState({correct:0,total:0});var score=___[0],setScore=___[1];
+  var ____=useState(false);var hints=____[0],setHints=____[1];
+  function newQ(){setAnswered(null);setQ(buildPatternQuestion(props.kind,props.meanings,props.savedCards,props.scenarios));window.scrollTo({top:0,behavior:'smooth'});}
+  useEffect(newQ,[props.kind]);
+  function answer(o){if(answered)return;setAnswered(o);setScore(function(s){return{correct:s.correct+(o.isCorrect?1:0),total:s.total+1};});}
+  if(!q)return e('div',{className:'sph'},e('h3',null,'Not enough cards yet'),e('p',null,'This quiz needs updated meanings for more of your minor cards. Open Settings (⚙) and tap "Update cards from photos".'),e('button',{className:'btn btn-g',style:{marginTop:16},onClick:props.onBack},'← Back'));
+  var name=q.rank+' of '+q.suit,card=props.savedCards[name];
+  return e('div',{className:'fc-wrap'+(answered?' has-bar':'')},
+    e('div',{className:'fc-score'},'Score: ',e('span',null,score.correct),' / ',e('span',null,score.total)),
+    e('div',{className:'pat-q'},
+      e('div',{className:'fb-label'},q.prompt),
+      e('div',{className:'pat-quote'},props.kind==='court'?q.quote:'"'+q.quote+'"')),
+    e('div',{className:'fc-choices'},q.options.map(function(o,i){
+      var cls='fc-choice';if(answered){if(o.isCorrect)cls+=' correct';else if(o===answered)cls+=' wrong';}
+      return e('button',{key:i,className:cls,onClick:function(){answer(o);}},
+        e('div',null,o.label),
+        (hints||answered)&&e('div',{className:'pat-hint'},o.hint));
+    })),
+    !answered&&e('button',{className:'btn btn-g',style:{fontSize:'.6rem'},onClick:function(){setHints(function(h){return!h;});}},hints?'Hide themes':'Show themes'),
+    answered&&e('div',{className:'pat-explain'},
+      card&&e('img',{src:card.image,alt:name}),
+      e('div',null,
+        e('div',{className:'pat-row-name'},name),
+        e('div',{className:'pat-row-key',style:{marginBottom:6}},patKey(props.meanings,name)),
+        e('div',{className:'pat-hint'},q.rank+': '+RANK_THEMES[q.rank].short),
+        e('div',{className:'pat-hint'},q.suit+': '+SUIT_THEMES[q.suit].short))),
+    answered&&e('div',{className:'fc-bar'},
+      e('div',{className:'fc-result '+(answered.isCorrect?'good':'bad')},answered.isCorrect?'Well read.':'Not quite. See how it combines above.'),
+      e('div',{className:'fc-actions'},
+        e('button',{className:'btn btn-p',onClick:newQ},'Next'),
+        e('button',{className:'btn btn-g',onClick:props.onBack},'Change Mode')))
+  );
+}
+
+function PatternsTab(props){
+  var _=useState('menu');var view=_[0],setView=_[1];
+  var __=useState(null);var scenarios=__[0],setScenarios=__[1];
+  var ___=useState('');var genStatus=___[0],setGenStatus=___[1];
+  var ____=useState(false);var genBusy=____[0],setGenBusy=____[1];
+  useEffect(function(){
+    loadAllOptions().then(function(all){
+      var sc={};SUITS.forEach(function(s){var d=all['scenarios-'+s];if(d&&d.Page)sc[s]=d;});setScenarios(sc);
+    }).catch(function(err){console.error(err);setScenarios({});});
+  },[]);
+  var missingSuits=scenarios?SUITS.filter(function(s){return!scenarios[s];}):SUITS;
+  function writeScenarios(force){
+    var todo=force?SUITS:missingSuits;
+    setGenBusy(true);
+    var i=0,sc=Object.assign({},scenarios||{});
+    function next(){
+      if(i>=todo.length){setGenBusy(false);setGenStatus('');setScenarios(sc);return;}
+      var s=todo[i];setGenStatus('Writing '+s+' scenarios ('+(i+1)+'/'+todo.length+')…');
+      generateCourtScenarios(s,props.apiKey).then(function(d){sc[s]=d;return saveOptions('scenarios-'+s,d);})
+        .catch(function(err){console.error(err);setGenStatus('Something went wrong with '+s+'. Tap again to retry.');})
+        .then(function(){i++;setScenarios(Object.assign({},sc));next();});
+    }
+    next();
+  }
+  if(view==='grid')return e('div',null,e('button',{className:'btn btn-g',style:{marginTop:12},onClick:function(){setView('menu');}},'← Back'),e(PatternGrid,{savedCards:props.savedCards,meanings:props.meanings}));
+  if(view==='number'||view==='suit'||(view==='court'&&scenarios&&!missingSuits.length))
+    return e(PatternQuiz,{kind:view,meanings:props.meanings,savedCards:props.savedCards,scenarios:scenarios||{},onBack:function(){setView('menu');}});
+  if(view==='court')return e('div',{className:'sph'},
+    e('div',{className:'sph-icon'},'♛'),
+    e('h3',null,'Practice scenarios needed'),
+    e('p',null,'Claude will write everyday scenarios for each court card, once, and save them. Takes about a minute.'),
+    scenarios===null?e('p',{style:{marginTop:14}},'Checking…'):e('button',{className:'btn btn-p',style:{marginTop:16},onClick:function(){writeScenarios(false);},disabled:genBusy},genBusy?'Writing…':'Write scenarios'),
+    genStatus&&e('div',{className:'gen-status',style:{marginTop:12}},genStatus),
+    e('div',null,e('button',{className:'btn btn-g',style:{marginTop:16},onClick:function(){setView('menu');}},'← Back')));
+  var modes=[
+    {k:'grid',icon:'▦',t:'The Grid',d:'All 56 minor cards by number and suit. Tap to see how each one is built.'},
+    {k:'number',icon:'Ⅶ',t:'Which number?',d:'Same suit, pick the number. Trains what each number means.'},
+    {k:'suit',icon:'△',t:'Which suit?',d:'Same number, pick the suit. Trains what each suit brings.'},
+    {k:'court',icon:'♛',t:'Who is this?',d:'A person in a scenario. Pick Page, Knight, Queen or King.'}
+  ];
+  return e('div',{className:'study-select'},
+    e('h2',null,'Patterns'),
+    e('p',{className:'pat-intro',style:{textAlign:'center',maxWidth:420}},'Minor cards are number + suit. Learn the ten numbers, four ranks and four suits, and you can work out any card.'),
+    e('div',{className:'mode-cards'},modes.map(function(m){
+      return e('div',{key:m.k,className:'mode-card',onClick:function(){setView(m.k);}},e('div',{className:'mode-icon'},m.icon),e('h3',null,m.t),e('p',null,m.d));
+    })),
+    scenarios&&!missingSuits.length&&e('button',{className:'btn btn-g',style:{fontSize:'.6rem'},onClick:function(){if(window.confirm('Rewrite all court scenarios?'))writeScenarios(true);},disabled:genBusy},genBusy?genStatus:'Rewrite court scenarios')
+  );
+}
+
 function HamburgerNav(props){
   var _=useState(false);var open=_[0],setOpen=_[1];
   var current=props.tabs.find(function(t){return t[0]===props.tab;});
@@ -1133,9 +1395,10 @@ function App(){
     e('div',{className:'header'},e('div',{className:'htitle'},'The Arcane Codex'),e('div',{className:'hsub'},'Tarot Study Companion'),e('button',{className:'hset',onClick:function(){setShowSettings(function(s){return!s;});}},'⚙')),
     showSettings&&e(SettingsPanel,{apiKey:apiKey,savedCards:savedCards,meanings:meanings,options:options,onUpdate:function(k){setApiKey(k);showToast('API key updated');},onClose:function(){setShowSettings(false);},onCardSaved:function(name,data){setSavedCards(function(prev){var n=Object.assign({},prev);n[name]=data;return n;});},showToast:showToast,onAllCleared:function(){setMeanings({});setOptions({});},onMeaningsUpdated:function(name,d){setMeanings(function(prev){var n=Object.assign({},prev);n[name]=d;return n;});},onOptionsUpdated:function(name,d){setOptions(function(prev){var n=Object.assign({},prev);n[name]=d;return n;});}}),
     e('div',{className:'prog-wrap'},e('div',{className:'prog-lbl'},e('span',{className:'pt'},'Deck Completion'),e('span',{className:'pc'},count+' / 78')),e('div',{className:'prog-track'},e('div',{className:'prog-fill',style:{width:(count/78*100)+'%'}}))),
-    e(HamburgerNav,{tab:tab,onTab:function(t){setTab(t);},tabs:[['today','Today'],['library','Library'],['study','Flashcards'],['reading','Reading'],['advice','Spread Guide']]}),
+    e(HamburgerNav,{tab:tab,onTab:function(t){setTab(t);},tabs:[['today','Today'],['library','Library'],['study','Flashcards'],['patterns','Patterns'],['reading','Reading'],['advice','Spread Guide']]}),
     tab==='today'&&e(CardOfTheDayTab,{savedCards:savedCards,apiKey:apiKey,meanings:meanings}),
     tab==='library'&&e(LibraryTab,{savedCards:savedCards,showToast:showToast,meanings:meanings,apiKey:apiKey,onMeaningsUpdated:function(name,d){setMeanings(function(prev){var n=Object.assign({},prev);n[name]=d;return n;});},onDelete:function(n){setSavedCards(function(p){var c=Object.assign({},p);delete c[n];return c;});}}),
+    tab==='patterns'&&e(PatternsTab,{savedCards:savedCards,meanings:meanings,apiKey:apiKey}),
     tab==='study'&&e(StudyTab,{savedCards:savedCards,apiKey:apiKey,meanings:meanings,options:options}),
     tab==='reading'&&e(SpreadTab,{apiKey:apiKey,spread:selectedSpread,onClearSpread:function(){setSelectedSpread(null);}}),
     tab==='advice'&&e(SpreadAdviceTab,{apiKey:apiKey,onReadSpread:function(spread){setSelectedSpread(spread);setTab('reading');}}),
